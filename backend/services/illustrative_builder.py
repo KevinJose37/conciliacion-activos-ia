@@ -80,26 +80,27 @@ def build_default_discrepancy_prompt(
 
 def apply_mobile_whatsapp_optics(src_path: Path, dst_path: Path) -> None:
     """
-    Aplica un acabado óptico realista de cámara de celular compartida por WhatsApp:
-    - Resolución nativa de envío (~720p).
-    - Suavidad óptica imperceptible de lente móvil + grano sutil de sensor.
-    - Compresión JPEG 4:2:0 (calidad 68) para eliminar el acabado sintético de IA.
+    Aplica un acabado óptico realista de cámara de celular compartida por WhatsApp (calidad 420p-720p):
+    - Resolución nativa vertical (~768x1024 o 600x800).
+    - Suavidad óptica sutil de sensor móvil + grano digital natural.
+    - Compresión JPEG 4:2:0 (calidad 64) para eliminar el acabado sintético de IA.
     """
     with Image.open(src_path) as im:
         rgb = im.convert("RGB")
         w, h = rgb.size
-        max_dim = 960
+        # Escalar a dimensiones típicas de foto vertical de celular por WhatsApp (máx 800-960px)
+        max_dim = 800
         if max(w, h) > max_dim:
             scale = max_dim / max(w, h)
             rgb = rgb.resize((int(w * scale), int(h * scale)), Image.Resampling.BILINEAR)
 
-        # Suavidad sutil de sensor móvil + ruido leve
-        rgb = rgb.filter(ImageFilter.GaussianBlur(radius=0.35))
+        # Suavidad sutil de sensor móvil + ruido digital realista
+        rgb = rgb.filter(ImageFilter.GaussianBlur(radius=0.4))
         pixels = list(rgb.getdata())
         rng = random.Random(42)
         noisy = []
         for r, g, b in pixels:
-            d = rng.randint(-4, 4)
+            d = rng.randint(-5, 5)
             noisy.append((
                 max(0, min(255, r + d)),
                 max(0, min(255, g + d)),
@@ -108,7 +109,7 @@ def apply_mobile_whatsapp_optics(src_path: Path, dst_path: Path) -> None:
         rgb.putdata(noisy)
 
         buf = io.BytesIO()
-        rgb.save(buf, format="JPEG", quality=68, subsampling=2)
+        rgb.save(buf, format="JPEG", quality=64, subsampling=2)
         buf.seek(0)
         with Image.open(buf) as compressed:
             compressed.convert("RGB").save(dst_path, format="PNG")
