@@ -351,6 +351,58 @@ export class ReviewStudioController {
     document.getElementById("detailRecommendedAction").textContent =
       latest?.recommended_action || "Esperar procesamiento o ejecutar cola.";
 
+    const matrixPanel = document.getElementById("coherenceMatrixPanel");
+    if (matrixPanel) {
+      const ca = vf.coherence_audit;
+      if (ca && ca.pillars) {
+        const iconMap = {
+          fachada: "🏢",
+          productos_servicios: "📦",
+          maquinaria: "⚙️",
+          personal: "👤",
+          inter_photo: "🔗",
+          anexos: "📎",
+        };
+        const badgeCls = (st) => {
+          if (st === "CONFORME" || st === "COHERENTE") return "coh-ok";
+          if (st === "DISCREPANCIA" || st === "INCONSISTENTE") return "coh-err";
+          if (st === "NO_APLICA") return "coh-na";
+          return "coh-warn";
+        };
+        const overallCls =
+          ca.overall_coherence === "COHERENTE"
+            ? "coh-ok"
+            : ca.overall_coherence === "DISCREPANCIA_CRUZADA"
+            ? "coh-err"
+            : "coh-warn";
+        const rowsHtml = Object.entries(ca.pillars)
+          .map(
+            ([key, p]) => `
+            <div class="coh-card ${badgeCls(p.status)}">
+              <div class="coh-card-head">
+                <span class="coh-title">${iconMap[key] || "•"} ${escapeHtml(p.label)}</span>
+                <span class="coh-pill ${badgeCls(p.status)}">${escapeHtml(p.status)}</span>
+              </div>
+              <div class="coh-qref">${escapeHtml(p.questions_range)}</div>
+              <div class="coh-det">${escapeHtml(p.detail)}</div>
+            </div>`
+          )
+          .join("");
+        matrixPanel.innerHTML = `
+          <div class="coh-header">
+            <div>
+              <strong>Matriz de Coherencia Cruzada (Fotos ↔ 186 Preguntas)</strong>
+              <span class="coh-sub">${escapeHtml(ca.survey_questions_ref || "Formulario Caracterización")}</span>
+            </div>
+            <span class="coh-pill ${overallCls}">${escapeHtml(ca.overall_coherence)}</span>
+          </div>
+          <div class="coh-grid">${rowsHtml}</div>
+        `;
+      } else {
+        matrixPanel.innerHTML = "";
+      }
+    }
+
     document.getElementById("detailExpectedList").innerHTML = (detail.expected_assets || [])
       .map(
         (ea) => `
