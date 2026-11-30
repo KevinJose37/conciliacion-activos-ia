@@ -1,0 +1,15 @@
+# Environment & secrets (NEVER commit real API keys)
+.env
+*.db
+*.db-wal
+*.db-shm
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Large cached Google Sheets CSVs & downloaded Drive photos (regenerated on server)
+storage/originals/remote_*.png
+storage/references/remote_*.png
+storage/illustrative/*.png
+storage/exports_cache/*.csv

@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VerifIA Ops — Pipeline Inteligente de Conciliación de Activos y Verificación Fotográfica</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Operational Header -->
+    <header class="topbar">
+      <div class="brand-block">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z" />
+            <path d="M12 22V12" />
+            <path d="M21 7l-9 5-9-5" />
+            <circle cx="12" cy="12" r="2.5" fill="currentColor" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title-row">
+            <h1>VerifIA <span class="brand-accent">DataOps</span></h1>
+            <span id="liveStreamBadge" class="live-pill"><span class="pulse-dot"></span> Tiempo real activo</span>
+          </div>
+          <p class="brand-subtitle">Pipeline Automatizado de Conciliación de Activos, Google Sheets y Evidencia Visual</p>
+        </div>
+      </div>
+
+      <!-- Mode Switcher (Demo, Real Sheets Analysis, Human Review, and Discrepancy Correction & AI Visuals) -->
+      <nav class="mode-switcher" role="tablist" aria-label="Modo de operación">
+        <button class="mode-btn active" data-mode="DEMO" title="Probar el flujo completo con datos sintéticos e imágenes ficticias">
+          <span class="mode-indicator demo"></span>
+          Modo Demostración
+        </button>
+        <button class="mode-btn" data-mode="ANALYSIS" title="Ingerir y conciliar fuentes reales de Google Sheets manteniendo evidencias intactas">
+          <span class="mode-indicator analysis"></span>
+          Modo Análisis (Sheets)
+        </button>
+        <button class="mode-btn" data-mode="REVIEW" title="Estación enfocada en evaluar discrepancias, documentar feedback y cerrar incidencias">
+          <span class="mode-indicator review"></span>
+          Modo Revisión
+          <span id="reviewBadgeCount" class="mode-count">0</span>
+        </button>
+        <button class="mode-btn correction-tab-btn" data-mode="CORRECTION" title="Corregir casos que no coinciden y generar imágenes ilustrativas IA de cómo debe verse la entrega">
+          <span class="mode-indicator magic"></span>
+          Corrección e Imágenes IA
+        </button>
+      </nav>
+
+      <!-- Right Action Controls -->
+      <div class="topbar-actions">
+        <a id="btnExportCorrectionsCsv" href="/api/v1/cases/corrections/export-csv" class="btn btn-ghost btn-sm" title="Descargar planilla CSV de correcciones y subsanaciones">
+          ⬇ Exportar Correcciones CSV
+        </a>
+        <button id="btnOpenSettings" class="btn btn-ghost" title="Configurar API Key de IA y diagnosticar fuentes Google Sheets">
+          <span id="aiProviderDot" class="provider-dot mock"></span>
+          <span id="aiProviderLabel">IA: Mock Identificado</span>
+        </button>
+        <button id="btnPrimaryIngest" class="btn btn-primary">
+          Reiniciar y Ejecutar Demo
+        </button>
+      </div>
+    </header>
+
+    <!-- Mode Context Banner -->
+    <section id="modeControlBar" class="mode-banner">
+      <div class="mode-banner-info">
+        <strong id="modeBannerTitle">Modo Demostración End-to-End</strong>
+        <span id="modeBannerDesc">Prueba integral de los 7 estados, corrección de discrepancias y generación de imágenes guía IA.</span>
+      </div>
+      <div class="analysis-controls">
+        <div id="correctionDatasetSwitch" class="inline-field hidden">
+          <span>Fuente de discrepancias:</span>
+          <select id="correctionSourceModeSelect" class="input-select compact">
+            <option value="DEMO">Casos Demo (Sintéticos)</option>
+            <option value="ANALYSIS">Casos Reales (Google Sheets)</option>
+          </select>
+        </div>
+        <div id="analysisIngestControls" class="analysis-controls hidden">
+          <label class="inline-field">
+            <span>Punto:</span>
+            <select id="ingestPuntoSelect" class="input-select compact">
+              <option value="TODOS">Todos los puntos</option>
+              <option value="CORDOBA 2">CORDOBA 2</option>
+              <option value="SUCRE">SUCRE</option>
+              <option value="CORDOBA">CORDOBA</option>
+              <option value="VELEZ">VELEZ</option>
+              <option value="GIRON">GIRON</option>
+              <option value="SOCORRO">SOCORRO</option>
+              <option value="BARRANCABERMEJA">BARRANCABERMEJA</option>
+            </select>
+          </label>
+          <label class="inline-field">
+            <span>Lote:</span>
+            <select id="ingestBatchSize" class="input-select compact">
+              <option value="8">8 casos reales</option>
+              <option value="15" selected>15 casos reales</option>
+              <option value="30">30 casos reales</option>
+            </select>
+          </label>
+          <button id="btnSyncLiveSheets" class="btn btn-secondary btn-sm">Sincronizar GSheets CLI</button>
+          <button id="btnIngestRealBatch" class="btn btn-primary btn-sm">Ingerir y Conciliar Lote Real</button>
+        </div>
+      </div>
+    </section>
+
+    <main class="main-content">
+      <!-- 1. KPI Metrics Grid (8 Required Cards) -->
+      <section class="kpi-section" aria-label="Indicadores principales">
+        <div class="kpi-grid">
+          <article class="kpi-card">
+            <div class="kpi-header"><span>Registros Procesados</span><span class="kpi-tag neutral">Flujo</span></div>
+            <div class="kpi-value" id="kpiProcessed">0</div>
+            <div class="kpi-foot" id="kpiProcessedSub">de 0 casos ingeridos</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-header"><span>Total Beneficiarios</span><span class="kpi-tag info">Fuente B</span></div>
+            <div class="kpi-value" id="kpiBeneficiaries">0</div>
+            <div class="kpi-foot">Cédulas únicas cruzadas</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-header"><span>Activos Registrados</span><span class="kpi-tag info">Unidades</span></div>
+            <div class="kpi-value" id="kpiAssets">0</div>
+            <div class="kpi-foot" id="kpiCatalogSub">0 ítems en catálogo Fuente C</div>
+          </article>
+          <article class="kpi-card">
+            <div class="kpi-header"><span>Fotografías Analizadas</span><span class="kpi-tag purple">Visión</span></div>
+            <div class="kpi-value" id="kpiPhotos">0</div>
+            <div class="kpi-foot" id="kpiPhotosSub">Evidencias originales SHA-256</div>
+          </article>
+          <article class="kpi-card highlight-ok">
+            <div class="kpi-header"><span>Casos Verificados</span><span class="kpi-tag success">Consistentes</span></div>
+            <div class="kpi-value" id="kpiVerified">0</div>
+            <div class="kpi-foot">Verificados + Revisados conformes</div>
+          </article>
+          <article class="kpi-card highlight-danger">
+            <div class="kpi-header"><span>Discrepancias Potenciales</span><span class="kpi-tag danger">Alerta</span></div>
+            <div class="kpi-value" id="kpiDiscrepancies">0</div>
+            <div class="kpi-foot">Diferencia o coincidencia parcial</div>
+          </article>
+          <article class="kpi-card highlight-warn">
+            <div class="kpi-header"><span>Pendientes de Revisión</span><span class="kpi-tag warning">Human-in-Loop</span></div>
+            <div class="kpi-value" id="kpiPendingReview">0</div>
+            <div class="kpi-foot">En cola de intervención humana</div>
+          </article>
+          <article class="kpi-card highlight-cyan">
+            <div class="kpi-header"><span>Requieren Nueva Evidencia</span><span class="kpi-tag cyan">Terreno</span></div>
+            <div class="kpi-value" id="kpiNewEvidence">0</div>
+            <div class="kpi-foot">Baja calidad, ángulo o contraluz</div>
+          </article>
+        </div>
+      </section>
+
+      <!-- DEDICATED VIEW FOR MISMATCH CORRECTION & AI IMAGE GENERATION -->
+      <section id="discrepancyVisualGallerySection" class="panel-card discrepancy-gallery-panel hidden">
+        <div class="panel-header wrap-gap">
+          <div>
+            <h2>Estudio Visual de Casos que No Coinciden — Corrección e Imágenes Guía IA</h2>
+            <p class="panel-sub">
+              Compara la fotografía recibida frente a la visualización generada por IA de cómo debe verse la entrega correcta (marcada permanentemente como ilustrativa y no documental), corrige registros/cajas o genera nuevas vistas.
+            </p>
+          </div>
+        </div>
+        <div id="discrepancyGalleryGrid" class="discrepancy-cards-grid"></div>
+      </section>
+
+      <!-- 2. Interactive 8-Stage Visual Pipeline -->
+      <section id="pipelineSection" class="panel-card pipeline-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Pipeline Visual de Conciliación</h2>
+            <p class="panel-sub">Haz clic en cualquier etapa para inspeccionar su estado, progreso, errores y volumen de registros</p>
+          </div>
+          <div class="worker-controls">
+            <span id="workerStatusPill" class="worker-pill running">Worker Activo</span>
+            <button id="btnPauseWorker" class="btn btn-secondary btn-sm">Pausar Cola</button>
+            <button id="btnResumeWorker" class="btn btn-secondary btn-sm hidden">Reanudar Cola</button>
+            <button id="btnRetryFailed" class="btn btn-warn btn-sm">Reintentar Fallidos</button>
+          </div>
+        </div>
+        <div id="pipelineTrack" class="pipeline-track"></div>
+        <div id="pipelineStageInspector" class="stage-detail-bar"></div>
+      </section>
+
+      <!-- 3. Dual Operational Workspace -->
+      <div class="workspace-split">
+        <section class="panel-card cases-panel">
+          <div class="panel-header wrap-gap">
+            <div>
+              <h2 id="casesSectionTitle">Explorador de Casos Conciliados</h2>
+              <p class="panel-sub">En los casos que no coinciden puedes usar directamente los botones <strong>Corregir</strong> o <strong>Hacer Imagen IA</strong></p>
+            </div>
+            <div class="filters-bar">
+              <input
+                type="search"
+                id="searchCasesInput"
+                class="input-text"
+                placeholder="Buscar por cédula, beneficiario, código o activo..."
+              />
+              <select id="filterStatusSelect" class="input-select">
+                <option value="TODOS">Todos los estados (7)</option>
+                <option value="Verificado">Verificado</option>
+                <option value="Coincidencia parcial">Coincidencia parcial</option>
+                <option value="No verificable">No verificable</option>
+                <option value="Posible discrepancia">Posible discrepancia</option>
+                <option value="Pendiente de revisión">Pendiente de revisión</option>
+                <option value="Requiere nueva evidencia">Requiere nueva evidencia</option>
+                <option value="Revisado">Revisado</option>
+              </select>
+              <select id="filterPuntoSelect" class="input-select">
+                <option value="TODOS">Todos los puntos</option>
+                <option value="CORDOBA 2">CORDOBA 2</option>
+                <option value="SUCRE">SUCRE</option>
+                <option value="CORDOBA">CORDOBA</option>
+                <option value="VELEZ">VELEZ</option>
+                <option value="GIRON">GIRON</option>
+                <option value="SOCORRO">SOCORRO</option>
+                <option value="BARRANCABERMEJA">BARRANCABERMEJA</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="statusPillsBar" class="status-pills-row"></div>
+          <div id="casesListContainer" class="cases-table-wrap"></div>
+        </section>
+
+        <aside id="queueAndLogsColumn" class="side-column">
+          <section class="panel-card queue-panel">
+            <div class="panel-header">
+              <div>
+                <h2>Cola de Procesamiento</h2>
+                <p class="panel-sub">Tareas asíncronas, fallos y reintentos</p>
+              </div>
+            </div>
+            <div id="queueCountersGrid" class="queue-counters"></div>
+            <div id="queueListContainer" class="queue-list"></div>
+          </section>
+
+          <section class="panel-card logs-panel">
+            <div class="panel-header">
+              <div>
+                <h2>Trazabilidad y Logs</h2>
+                <p class="panel-sub">Eventos auditables por etapa</p>
+              </div>
+            </div>
+            <div id="auditLogsContainer" class="logs-stream"></div>
+          </section>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <!-- Case Inspection, Correction & AI Visual Generation Studio Modal -->
+  <div id="caseModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="review-studio-modal">
+      <header class="studio-header">
+        <div class="studio-title-group">
+          <span id="studioCaseCode" class="mono-code">DEMO-001</span>
+          <h2 id="studioBeneficiaryName">Beneficiario</h2>
+          <span id="studioStatusBadge" class="status-badge">Estado</span>
+          <span id="studioProviderBadge" class="provider-chip">Proveedor</span>
+        </div>
+        <div class="studio-header-actions">
+          <button id="btnQuickOpenImgGen" class="btn btn-magic btn-sm" title="Abrir el generador de imágenes ilustrativas IA para cuando no coincide">
+            🎨 Hacer Imagen IA (Discrepancia)
+          </button>
+          <button id="btnQuickOpenCorrector" class="btn btn-secondary btn-sm" title="Corregir activos, sinónimos o cajas delimitadoras">
+            🛠️ Corregir Caso
+          </button>
+          <button id="btnRetrySingleCase" class="btn btn-warn btn-sm" title="Ejecutar nueva corrida incorporando todo el feedback previo sin borrar el historial">
+            ↻ Reintentar Análisis
+          </button>
+          <button id="btnCloseStudio" class="btn btn-ghost btn-sm" aria-label="Cerrar panel">✕ Cerrar</button>
+        </div>
+      </header>
+
+      <div class="studio-body">
+        <!-- Left Half: Photographic Management, BBox Drawing & Visual Comparison -->
+        <div class="studio-visual-col">
+          <div class="media-tabs-toolbar">
+            <div class="media-category-tabs">
+              <button class="media-tab active" data-mediatab="ORIGINAL">
+                Evidencia Original <span id="countOrigMedia" class="tab-badge">0</span>
+              </button>
+              <button class="media-tab ai-tab" data-mediatab="SLIDER">
+                🔀 Slider Antes ↔ Después IA
+              </button>
+              <button class="media-tab ai-tab" data-mediatab="ILLUSTRATIVE">
+                Escena Corregida IA <span id="countIllMedia" class="tab-badge">0</span>
+              </button>
+              <button class="media-tab" data-mediatab="COMPARE">
+                Catálogo <span id="countRefMedia" class="tab-badge">0</span>
+              </button>
+            </div>
+            <div class="viewer-controls">
+              <label class="toggle-bboxes">
+                <input type="checkbox" id="chkShowBboxes" checked />
+                <span>Ver Cajas</span>
+              </label>
+              <button id="btnToggleDrawBbox" class="btn btn-xs btn-outline-cyan" title="Arrastra sobre la foto original para dibujar una nueva caja delimitadora">
+                ✏️ Dibujar Caja
+              </button>
+              <button id="btnZoomOut" class="icon-btn" title="Alejar">−</button>
+              <span id="zoomPctLabel" class="mono-small">100%</span>
+              <button id="btnZoomIn" class="icon-btn" title="Ampliar">+</button>
+              <button id="btnZoomReset" class="icon-btn" title="Restaurar encuadre">⟲</button>
+            </div>
+          </div>
+
+          <div id="mediaProvenanceBanner" class="provenance-banner original"></div>
+
+          <!-- Interactive BBox Drawing Helper Bar (Visible when Draw Mode Active) -->
+          <div id="drawModeHelperBar" class="draw-helper-bar hidden">
+            <span><strong>Modo Dibujo Activo:</strong> Arrastra con el mouse sobre la fotografía para marcar el objeto real.</span>
+            <div class="draw-helper-controls">
+              <input type="text" id="newBboxLabelInput" class="input-text compact-input" placeholder="Etiqueta del objeto (ej. Generador en caja)" />
+              <select id="newBboxVisSelect" class="input-select compact">
+                <option value="VISIBLE">VISIBLE</option>
+                <option value="PARTIAL">PARCIAL / CAJA</option>
+                <option value="UNVERIFIABLE">NO VERIFICABLE</option>
+              </select>
+              <button type="button" id="btnSaveManualBboxes" class="btn btn-primary btn-xs">💾 Guardar Cajas Corregidas</button>
+            </div>
+          </div>
+
+          <div id="visualViewportWrap" class="viewport-container">
+            <div id="singleImageStage" class="image-stage">
+              <div id="zoomPanInner" class="zoom-pan-inner">
+                <img id="inspectorMainImg" src="" alt="Fotografía de inspección" draggable="false" />
+                <svg id="bboxOverlaySvg" class="bbox-svg" viewBox="0 0 1000 1000" preserveAspectRatio="none"></svg>
+              </div>
+            </div>
+
+            <div id="compareSideBySide" class="compare-stage hidden">
+              <div class="compare-pane">
+                <div class="compare-pane-title orig">EVIDENCIA DOCUMENTAL ORIGINAL (INALTERADA)</div>
+                <img id="compareOrigImg" src="" alt="Evidencia original" />
+              </div>
+              <div class="compare-pane">
+                <div class="compare-pane-title ref">CATÁLOGO DE REFERENCIA / IMAGEN ESPERADA IA</div>
+                <div id="compareRefContent" class="compare-ref-box"></div>
+              </div>
+            </div>
+
+            <!-- Interactive Full-Frame Before / After Split Slider -->
+            <div id="beforeAfterSliderStage" class="ba-slider-stage hidden">
+              <div class="ba-wrapper" id="baWrapper">
+                <img id="baAfterImg" class="ba-img ba-after" src="" alt="Escena corregida con IA" draggable="false" />
+                <div id="baBeforeClip" class="ba-before-clip" style="clip-path: inset(0 50% 0 0);">
+                  <img id="baBeforeImg" class="ba-img ba-before" src="" alt="Evidencia original recibida" draggable="false" />
+                </div>
+                <div id="baDividerLine" class="ba-divider" style="left: 50%;">
+                  <div class="ba-handle">◄ ►</div>
+                </div>
+                <span class="ba-floating-tag left">ANTES: EVIDENCIA ORIGINAL (DISCREPANCIA)</span>
+                <span class="ba-floating-tag right">DESPUÉS: ESCENA CORREGIDA CON IA (NO EVIDENCIA)</span>
+                <input type="range" id="baRangeInput" class="ba-range" min="0" max="100" value="50" aria-label="Deslizar comparador Antes y Después" />
+              </div>
+            </div>
+          </div>
+
+          <div class="media-footer-bar">
+            <div id="mediaThumbStrip" class="thumb-strip"></div>
+            <div class="evidence-actions">
+              <label class="btn btn-secondary btn-xs upload-label">
+                Adjuntar Nueva Foto Original
+                <input type="file" id="inputUploadEvidence" accept="image/*" hidden />
+              </label>
+              <button id="btnRequestEvidenceModal" class="btn btn-outline-cyan btn-xs">
+                Solicitar Nueva Evidencia
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Half: 3 Operational Sub-Tabs (1. Diagnóstico/Feedback, 2. Corregir Discrepancia, 3. Hacer Imagen IA) -->
+        <div class="studio-data-col">
+          <div class="right-panel-tabs">
+            <button type="button" class="r-tab active" data-rtab="DIAGNOSTIC">1. Diagnóstico y Feedback</button>
+            <button type="button" class="r-tab" data-rtab="CORRECT">2. 🛠️ Corregir Discrepancia</button>
+            <button type="button" class="r-tab r-tab-magic" data-rtab="IMGGEN">3. 🎨 Hacer Imagen IA</button>
+          </div>
+
+          <!-- TAB 1: Diagnostic & Feedback -->
+          <div id="rtabDiagnostic" class="rtab-pane">
+            <div class="detail-grid-top">
+              <div class="info-box">
+                <span class="info-label">Beneficiario Relacionado</span>
+                <strong id="detailBenName">—</strong>
+                <div class="info-meta" id="detailBenMeta">Cédula: — · Punto: —</div>
+                <div class="info-links" id="detailDocLinks"></div>
+              </div>
+              <div class="info-box confidence-box">
+                <span class="info-label">Confianza del Análisis (Corrida <span id="detailRunVer">#1</span>)</span>
+                <div class="confidence-meter-row">
+                  <strong id="detailConfidenceVal" class="conf-big">0%</strong>
+                  <div class="conf-bar-bg"><div id="detailConfidenceBar" class="conf-bar-fill"></div></div>
+                </div>
+                <div id="detailVisualFactors" class="factors-tags"></div>
+              </div>
+            </div>
+
+            <div class="explanation-card">
+              <div class="expl-block">
+                <span class="info-label">Diagnóstico y Explicación de Discrepancia / Visibilidad</span>
+                <p id="detailExplanationText">—</p>
+              </div>
+              <div class="action-rec-block">
+                <span class="info-label">Acción Recomendada</span>
+                <p id="detailRecommendedAction">—</p>
+              </div>
+            </div>
+
+            <div class="comparison-lists-grid">
+              <div class="sub-panel">
+                <h3>Activos Registrados (Fuente B + C)</h3>
+                <div id="detailExpectedList" class="compact-list"></div>
+              </div>
+              <div class="sub-panel">
+                <h3>Elementos Identificados / No Verificados</h3>
+                <div id="detailDetectionsList" class="compact-list"></div>
+              </div>
+            </div>
+
+            <form id="feedbackForm" class="feedback-box">
+              <div class="feedback-box-header">
+                <h3>Comentarios del Revisor y Reintento Contextual</h3>
+                <span class="hint-text">Los comentarios se inyectan a la siguiente corrida sin borrar el historial</span>
+              </div>
+              <div class="quick-Presets" id="quickFeedbackChips">
+                <button type="button" class="chip-btn" data-cat="CALIDAD_INSUFICIENTE" data-text="La fotografía no permite identificar el objeto.">
+                  "La fotografía no permite identificar el objeto."
+                </button>
+                <button type="button" class="chip-btn" data-cat="OCLUSION_PARCIAL" data-text="El activo está parcialmente cubierto.">
+                  "El activo está parcialmente cubierto."
+                </button>
+                <button type="button" class="chip-btn" data-cat="ASOCIACION_INCORRECTA" data-text="La asociación con el beneficiario parece incorrecta.">
+                  "La asociación con el beneficiario parece incorrecta."
+                </button>
+                <button type="button" class="chip-btn" data-cat="ANGULO_INADECUADO" data-text="Se necesita una fotografía desde otro ángulo.">
+                  "Se necesita una fotografía desde otro ángulo."
+                </button>
+                <button type="button" class="chip-btn" data-cat="ERROR_DETECCION_IA" data-text="La IA identificó incorrectamente el objeto.">
+                  "La IA identificó incorrectamente el objeto."
+                </button>
+              </div>
+              <div class="form-row-2">
+                <label>
+                  <span>Revisor</span>
+                  <input type="text" id="fbAuthorInput" class="input-text" value="Auditor Operativo" required />
+                </label>
+                <label>
+                  <span>Categoría</span>
+                  <select id="fbCategorySelect" class="input-select">
+                    <option value="OCLUSION_PARCIAL">Activo parcialmente cubierto / caja</option>
+                    <option value="CALIDAD_INSUFICIENTE">Calidad fotográfica insuficiente</option>
+                    <option value="ANGULO_INADECUADO">Ángulo inadecuado</option>
+                    <option value="ASOCIACION_INCORRECTA">Asociación de beneficiario dudosa</option>
+                    <option value="ERROR_DETECCION_IA">Corrección de detección IA</option>
+                    <option value="DECISION_CIERRE">Validación y cierre documental</option>
+                  </select>
+                </label>
+              </div>
+              <label class="block-label">
+                <span>Observación del Revisor</span>
+                <textarea id="fbCommentInput" class="input-textarea" rows="2" placeholder="Escribe tu observación..." required></textarea>
+              </label>
+              <div class="form-actions-row">
+                <label class="decision-select-wrap">
+                  <span>Decisión sobre estado (opcional):</span>
+                  <select id="fbDecisionSelect" class="input-select">
+                    <option value="">Mantener / Definir por re-análisis</option>
+                    <option value="Revisado">Revisado (Cerrar incidencia documentada)</option>
+                    <option value="Verificado">Verificado (Evidencia consistente)</option>
+                    <option value="Coincidencia parcial">Coincidencia parcial</option>
+                    <option value="Posible discrepancia">Posible discrepancia</option>
+                    <option value="Requiere nueva evidencia">Requiere nueva evidencia</option>
+                  </select>
+                </label>
+                <div class="btn-group">
+                  <button type="submit" data-reanalyze="false" class="btn btn-secondary btn-sm">Guardar Feedback</button>
+                  <button type="submit" data-reanalyze="true" class="btn btn-primary btn-sm">Guardar y Reintentar con Contexto</button>
+                </div>
+              </div>
+            </form>
+
+            <div class="history-tabs-panel">
+              <h3>Historial Inmutable de Corridas</h3>
+              <div id="detailRunsHistory" class="timeline-list"></div>
+              <h3 class="mt-12">Comentarios Registrados</h3>
+              <div id="detailFeedbackHistory" class="timeline-list"></div>
+            </div>
+          </div>
+
+          <!-- TAB 2: Interactive Discrepancy Correction Module -->
+          <div id="rtabCorrect" class="rtab-pane hidden">
+            <div class="correction-studio-card">
+              <h3>Resolución y Corrección Trazable de Discrepancias</h3>
+              <p class="info-meta">
+                Corrige inconsistencias entre el formulario fotográfico, Fuente B y las detecciones de la IA. Cada ajuste guarda instantánea <strong>Antes → Después</strong> sin alterar los archivos originales.
+              </p>
+
+              <!-- Quick 1-Click Resolution Presets -->
+              <div class="quick-Presets mt-8">
+                <button type="button" id="btnQuickHomologate" class="chip-btn">
+                  ✓ Homologar Sinónimo Regional y Aprobar (Ej. Guadañadora = Guadaña)
+                </button>
+                <button type="button" id="btnQuickWrongBeneficiary" class="chip-btn">
+                  ⚠ Reportar Foto Cargada en Cédula Errónea + Generar Guía IA
+                </button>
+                <button type="button" id="btnQuickUnboxOrder" class="chip-btn">
+                  📦 Emitir Orden de Desembalaje / Toma en Campo + Guía IA
+                </button>
+              </div>
+
+              <form id="reconcileCorrectionForm" class="mt-12 form-stack">
+                <div class="form-row-2">
+                  <label>
+                    <span>Tipo de Corrección a Aplicar</span>
+                    <select id="corActionSelect" class="input-select">
+                      <option value="AJUSTAR_ACTIVOS_CONCILIADOS">Ajustar activos / cantidades conciliadas</option>
+                      <option value="HOMOLOGAR_SINONIMO">Homologar denominación / sinónimo regional</option>
+                      <option value="CORREGIR_ASOCIACION_CEDULA">Corregir / reportar cruce erróneo de beneficiario</option>
+                      <option value="ORDEN_SUBSANACION_CAMPO">Emitir orden de subsanación fotográfica en terreno</option>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Estado Resultante tras Corrección</span>
+                    <select id="corTargetStatusSelect" class="input-select">
+                      <option value="Revisado">Revisado (Conciliado y cerrado)</option>
+                      <option value="Verificado">Verificado</option>
+                      <option value="Requiere nueva evidencia">Requiere nueva evidencia</option>
+                      <option value="Posible discrepancia">Posible discrepancia (Escalar)</option>
+                      <option value="Coincidencia parcial">Coincidencia parcial</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label class="block-label">
+                  <span>Texto Reportado en Formulario (Editable para homologación)</span>
+                  <input type="text" id="corReportedTextInput" class="input-text" />
+                </label>
+
+                <div>
+                  <span class="info-label">Activos del Caso (Editar nombre, cantidad conciliada u observación)</span>
+                  <div id="corEditableAssetsContainer" class="editable-assets-list"></div>
+                </div>
+
+                <label class="block-label">
+                  <span>Justificación Documental de la Corrección / Subsanación</span>
+                  <textarea
+                    id="corNotesTextarea"
+                    class="input-textarea"
+                    rows="2"
+                    placeholder="Describe qué se corrigió o cómo debe subsanarse la entrega..."
+                    required
+                  ></textarea>
+                </label>
+
+                <label class="toggle-bboxes">
+                  <input type="checkbox" id="chkCorAutoGenVisual" checked />
+                  <span>Adjuntar automáticamente lámina comparativa IA (Lo Observado vs. Entrega Correcta)</span>
+                </label>
+
+                <div class="flex-between">
+                  <button type="button" id="btnActivateBboxEditorFromTab" class="btn btn-outline-cyan btn-sm">
+                    ✏️ Editar / Dibujar Bounding Boxes en la Foto
+                  </button>
+                  <button type="submit" class="btn btn-primary btn-sm">
+                    Aplicar Corrección y Registrar Auditoría
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Interactive List of Current BBoxes to Delete/Edit -->
+            <div class="sub-panel">
+              <h3>Cajas Delimitadoras (Bounding Boxes) Activas</h3>
+              <p class="info-meta">Elimina detecciones erróneas de la IA o usa "✏️ Dibujar Caja" arriba a la izquierda para trazar nuevas sobre la imagen.</p>
+              <div id="editableBboxesList" class="compact-list mt-8"></div>
+            </div>
+
+            <div class="history-tabs-panel">
+              <h3>Historial de Correcciones Aplicadas (Antes → Después)</h3>
+              <div id="detailCorrectionsHistory" class="timeline-list"></div>
+            </div>
+          </div>
+
+          <!-- TAB 3: Discrepancy AI Image Generator -->
+          <div id="rtabImgGen" class="rtab-pane hidden">
+            <div class="imggen-studio-card">
+              <div class="imggen-banner-warn">
+                <strong>⚠ Generador de Visualizaciones Ilustrativas IA (Exclusivamente No Documental)</strong>
+                <p>
+                  Cuando la evidencia no coincide, está en cajas o es borrosa, genera aquí la referencia visual exacta de cómo debe verse la entrega correcta o la comparativa lado a lado para guiar al revisor y al equipo de campo. Toda imagen queda sellada permanentemente como contenido generado por IA.
+                </p>
+              </div>
+
+              <form id="imgGenForm" class="form-stack mt-12">
+                <label class="block-label">
+                  <span>Objetivo de la Imagen a Generar</span>
+                  <select id="imgGenGoalSelect" class="input-select">
+                    <option value="COMPARATIVA_DISCREPANCIA">🔀 Lámina Comparativa Lado a Lado: Evidencia que No Coincide vs. Entrega Esperada</option>
+                    <option value="ESCENA_ESPERADA">🎯 Escena Ilustrativa Esperada: Cómo deben verse los activos completos sin cajas</option>
+                    <option value="GUIA_TOMA_CAMPO">📷 Guía para Encuestador en Campo: Encuadre, iluminación y conteo requerido</option>
+                  </select>
+                </label>
+
+                <label class="block-label">
+                  <span>Especificación Visual / Prompt (Pre-llenado con los activos registrados del caso)</span>
+                  <textarea id="imgGenPromptTextarea" class="input-textarea" rows="3" required></textarea>
+                </label>
+
+                <div class="flex-between">
+                  <span class="info-meta" id="imgGenEngineHint">
+                    Motor activo: Renders Antigravity + Compositor Visual (Configura GEMINI_API_KEY para Imagen 3 en vivo)
+                  </span>
+                  <button type="submit" class="btn btn-magic">
+                    ✨ Hacer / Generar Imagen IA Ahora
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div class="sub-panel">
+              <h3>Galería de Imágenes Ilustrativas IA Generadas para este Caso</h3>
+              <div id="caseIllustrativeGallery" class="case-ill-grid mt-8"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings & Source Diagnostics Modal -->
+  <div id="settingsModalBackdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="settings-modal">
+      <header class="studio-header">
+        <div>
+          <h2>Configuración del Servicio de IA y Diagnóstico Google Sheets</h2>
+          <p class="panel-sub">Las credenciales se almacenan exclusivamente en el backend (.env) y nunca se exponen al cliente</p>
+        </div>
+        <button id="btnCloseSettings" class="btn btn-ghost btn-sm">✕</button>
+      </header>
+      <div class="settings-body">
+        <form id="aiConfigForm" class="settings-card">
+          <h3>Motor de Visión e Ilustración IA (Gemini API)</h3>
+          <div id="currentAiStatusBox" class="ai-status-callout"></div>
+          <label class="block-label">
+            <span>GEMINI_API_KEY (se guarda en <code>.env</code> del servidor para Visión e Imagen 3 en vivo)</span>
+            <input
+              type="password"
+              id="inputGeminiApiKey"
+              class="input-text"
+              autocomplete="off"
+              placeholder="Pega aquí tu GEMINI_API_KEY (AIza...) cuando desees activar generación viva"
+            />
+          </label>
+          <div class="form-row-2">
+            <label>
+              <span>Modelo de Visión Multimodal</span>
+              <input type="text" id="inputVisionModel" class="input-text" value="gemini-2.5-flash" />
+            </label>
+            <label>
+              <span>Modelo de Imágenes Ilustrativas</span>
+              <input type="text" id="inputImageModel" class="input-text" value="imagen-3.0-generate-002" />
+            </label>
+          </div>
+          <div class="settings-actions">
+            <button type="button" id="btnClearAiKey" class="btn btn-secondary btn-sm">Usar Renders Antigravity / Mock</button>
+            <button type="submit" class="btn btn-primary btn-sm">Guardar Configuración en Servidor</button>
+          </div>
+        </form>
+
+        <div class="settings-card">
+          <div class="flex-between">
+            <h3>Estado de Fuentes Google Sheets (Fuentes A, B, C)</h3>
+            <button id="btnRefreshSourcesModal" class="btn btn-secondary btn-xs">Verificar Conexión Ahora</button>
+          </div>
+          <div id="sourcesHealthList" class="sources-health-list"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>
