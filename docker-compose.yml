@@ -1,0 +1,17 @@
+services:
+  verifia-fotosia:
+    build: .
+    container_name: verifia-fotosia
+    restart: unless-stopped
+    network_mode: bridge
+    expose:
+      - "8088"
+    env_file:
+      - .env
+    environment:
+      - VIRTUAL_HOST=fotosia.tecnoatom.com,www.fotosia.tecnoatom.com
+      - VIRTUAL_PORT=8088
+      - LETSENCRYPT_HOST=fotosia.tecnoatom.com,www.fotosia.tecnoatom.com
+    volumes:
+      - ./storage:/app/storage
+      - ./.env:/app/.env
