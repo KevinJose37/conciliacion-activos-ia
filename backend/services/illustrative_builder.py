@@ -40,6 +40,7 @@ DEMO_SCENE_EDITS: dict[str, str] = {
     "DEMO-006": "pair6_corrected.jpg",
     "DEMO-007": "pair7_corrected.jpg",
     "DEMO-008": "pair8_corrected.jpg",
+    "REAL-782753": "real_782753_estufa.jpg",
 }
 
 # Mapa por activos exigidos en Fuente B (para casos reales de Google Sheets o nuevos casos)
@@ -145,9 +146,9 @@ def resolve_pregenerated_ai_scene(
         if best_file:
             return best_file
 
-    # Fallback limpio a escena de taller/inspección sin hacer collages tipo pantallazo
-    fallback = SEED_DIR / "pair2_corrected.jpg"
-    return fallback if fallback.exists() else None
+    # Nunca devolver una imagen aleatoria de otro activo (ej. carretilla para una estufa).
+    # Si no coincide con ninguna escena pre-generada del activo real, devolver None.
+    return None
 
 
 def generate_discrepancy_visual(
@@ -183,16 +184,28 @@ def generate_discrepancy_visual(
             raw_tmp = ILLUSTRATIVE_DIR / f"tmp_live_{uuid.uuid4().hex[:6]}.png"
             generated_bytes = None
 
-            # Intentar primero edición directa sobre la fotografía original (misma escena corregida con realismo móvil)
+            # Intentar primero edición multimodal (Foto Original + Foto Catálogo Fuente C)
             if orig_path and orig_path.exists():
                 try:
+                    ref_path = (STORAGE_DIR / references[0]["local_rel_path"]) if references else None
+                    edit_contents: list[Any] = [Image.open(orig_path)]
+                    fusion_hint = ""
+                    if ref_path and ref_path.exists():
+                        edit_contents.append(Image.open(ref_path))
+                        fusion_hint = (
+                            "\nYou are given TWO images:\n"
+                            "- Image 1: The original beneficiary delivery photo (keep the exact same person, face, clothing, and room/background).\n"
+                            "- Image 2: The official reference asset from the catalog.\n"
+                            "FUSE both images seamlessly: keep the beneficiary and her exact room from Image 1, "
+                            "and replace the incorrect item with the exact asset shown in Image 2."
+                        )
+                    edit_contents.append(
+                        f"{NATURAL_MOBILE_PHOTO_REALISM_PROMPT}{fusion_hint}\n\nEDIT INSTRUCTION:\n{prompt_used}\n"
+                        "Keep the exact same room/background, person, camera angle, and imperfect ambient lighting. No text overlays."
+                    )
                     edit_resp = client.models.generate_content(
                         model="gemini-2.5-flash-image",
-                        contents=[
-                            Image.open(orig_path),
-                            f"{NATURAL_MOBILE_PHOTO_REALISM_PROMPT}\n\nEDIT INSTRUCTION:\n{prompt_used}\n"
-                            "Keep the exact same room/background, camera angle, and imperfect ambient lighting. No text overlays.",
-                        ],
+                        contents=edit_contents,
                         config=types.GenerateContentConfig(response_modalities=["IMAGE", "TEXT"]),
                     )
                     for part in edit_resp.candidates[0].content.parts:
@@ -207,8 +220,8 @@ def generate_discrepancy_visual(
             if not generated_bytes:
                 res = client.models.generate_images(
                     model=settings.ai_image_model,
-                    prompt=f"{NATURAL_MOBILE_PHOTO_REALISM_PROMPT}\n\nSCENE:\n{prompt_used}\nOrdinary casual WhatsApp smartphone photo, no text overlays.",
-                    config=types.GenerateImagesConfig(number_of_images=1, aspect_ratio="4:3"),
+                    prompt=f"{NATURAL_MOBILE_PHOTO_REALISM_PROMPT}\n\nSCENE:\n{prompt_used}\nOrdinary casual WhatsApp smartphone photo, vertical 3:4, no text overlays.",
+                    config=types.GenerateImagesConfig(number_of_images=1, aspect_ratio="3:4"),
                 )
                 if res.generated_images:
                     generated_bytes = res.generated_images[0].image.image_bytes
@@ -244,6 +257,12 @@ def generate_discrepancy_visual(
         elif references and (STORAGE_DIR / references[0]["local_rel_path"]).exists():
             stamp_illustrative_banner(STORAGE_DIR / references[0]["local_rel_path"], out_path)
             provider_used = "CATALOG_REF_STAMPED"
+
+    if not out_path.exists():
+        raise RuntimeError(
+            "No existe una escena IA pre-generada para este activo específico. "
+            "Configura GEMINI_API_KEY en .env para fusionar en vivo la foto original del beneficiario con el activo del catálogo."
+        )
 
     sha = compute_sha256(out_path)
     with Image.open(out_path) as im:
